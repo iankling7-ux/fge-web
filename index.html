@@ -2110,6 +2110,156 @@ fgeCardArena = function(){
   });
 };
 </script>
+<!-- ===== FGE ETAPA 3C · Pegar DESPUÉS de la 3B, antes del </body> real. Antes ejecutá fge-etapa3c.sql ===== -->
+<style>
+.tb{height:6px;border-radius:9px;background:#ffffff18;margin:8px auto 0;max-width:340px;overflow:hidden}.tb i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#22d3ee,#8b5cf6);transition:width .15s linear}
+.tm{font-weight:900;color:#fff}.fgb{height:clamp(280px,50vh,460px)!important}
+.isl{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.isl .card{padding:0;overflow:hidden;cursor:pointer}.isl .iv{height:90px}.isl .ib{padding:12px}
+</style>
+<script>
+const MAPS = [
+  { n: 'Isla Tormenta', d: 'Rayos y tormenta eléctrica', sky: 0x0a0e2a, isl: 0x39466f, acc: 0xa5b4fc, k: 'rain', g: '#312e81,#0f172a' },
+  { n: 'Isla Volcán', d: 'Lava, fuego y cenizas', sky: 0x240904, isl: 0x4a2416, acc: 0xfb923c, k: 'ember', g: '#9a3412,#1c0a05' },
+  { n: 'Isla Glacial', d: 'Hielo y nieve', sky: 0x061a2b, isl: 0x6aa8c9, acc: 0x67e8f9, k: 'snow', g: '#0e7490,#06202f' }
+];
+let FGE_MAP = 0, FGE_OWNED = [], fgeTimer = null; const FGE_STARTER = ['medic', 'turret', 'pix'];
+
+// ---- Tienda: categoría de cartas ----
+CATS.push(['card', 'Cartas Arena Clash']);
+const _art3c = art;
+art = function(i){ if (i.category === 'card') { const c = FGE_CARDS.find(k => k.id === i.value); if (c) return `<div class="art" style="height:110px"><img src="${c.image}" alt=""></div>`; } return _art3c(i); };
+async function fgeLoadOwned(){
+  const [it, inv] = await Promise.all([sb.from('shop_items').select('id,value').eq('category', 'card'), sb.from('inventory').select('item_id').eq('user_id', me.id)]);
+  const own = new Set((inv.data || []).map(r => r.item_id));
+  FGE_OWNED = [...FGE_STARTER, ...(it.data || []).filter(i => own.has(i.id)).map(i => i.value)].filter((v, i, a) => FGE_CARDS.some(c => c.id === v) && a.indexOf(v) === i);
+}
+fgeCardDeck = function(){ const ids = FGE_OWNED.length ? FGE_OWNED : FGE_STARTER; return Array.from({ length: 10 }, (_, i) => ({ ...fgeCardBy(ids[i % ids.length]), uid: ids[i % ids.length] + '-' + i })); };
+
+// ---- Selector de isla (modo contra la IA) ----
+const _fs3c = fgeCardStartLocal;
+fgeCardStartLocal = async function(m){
+  if (typeof m !== 'number') {
+    if (!me) { location.hash = '#/login'; return; }
+    await fgeLoadOwned();
+    mdl('Elegí tu isla', `<p class="mut" style="margin-bottom:10px">Tenés ${FGE_OWNED.length} cartas para jugar. Conseguí más en la <a href="#/tienda" onclick="closeMdl()">Tienda</a>.</p><div class="isl">${MAPS.map((x, i) => `<div class="card" onclick="fgeCardStartLocal(${i})"><div class="iv" style="background:linear-gradient(135deg,${x.g})"></div><div class="ib"><b>${x.n}</b><div class="mut">${x.d}</div></div></div>`).join('')}</div>`);
+    return;
+  }
+  FGE_MAP = m; closeMdl(); await fgeLoadOwned(); _fs3c();
+};
+
+// ---- Cronómetro de 18 segundos ----
+const _fr3c = fgeCardRender; fgeCardRender = function(){ _fr3c(); fgeTimerSync(); };
+function fgeTimerSync(){
+  clearInterval(fgeTimer); const g = fgeCardGame, st = document.querySelector('.fge-battle-status'); if (!g || !st || g.over || g.turn !== 'player') return;
+  if (g.tRound !== g.round) { g.tRound = g.round; g.tEnd = Date.now() + 18000; }
+  st.innerHTML = '<span class="tm">⏱ <b id="fgeT">18</b>s</span> · Elegí una carta o terminá el turno<div class="tb"><i id="fgeTi"></i></div>';
+  const upd = () => { const l = Math.max(0, g.tEnd - Date.now()), b = document.getElementById('fgeT'), i = document.getElementById('fgeTi');
+    if (!b || fgeCardGame !== g) { clearInterval(fgeTimer); return; } b.textContent = Math.ceil(l / 1000); i.style.width = l / 180 + '%'; i.style.background = l < 5000 ? '#f43f5e' : '';
+    if (l <= 0) { clearInterval(fgeTimer); if (!g.over && g.turn === 'player') fgeCardEndTurn(); } };
+  upd(); fgeTimer = setInterval(upd, 150);
+}
+
+// ---- Escenario 3D: isla flotante con clima, rayos, fuego y hielo ----
+function fgeDraw(host, g, ev){
+  const T = THREE, M = MAPS[FGE_MAP], W = host.clientWidth || 700, H = host.clientHeight || 340, T0 = performance.now(), clock = () => (performance.now() - T0) / 1000;
+  const rd = new T.WebGLRenderer({ antialias: true }); rd.setPixelRatio(Math.min(devicePixelRatio, 2)); rd.setSize(W, H); host.appendChild(rd.domElement);
+  const sc = new T.Scene(); sc.background = new T.Color(M.sky); sc.fog = new T.Fog(M.sky, 12, 34);
+  const cam = new T.PerspectiveCamera(46, W / H, .1, 80);
+  sc.add(new T.AmbientLight(0xffffff, .6)); const key = new T.PointLight(M.acc, 1.2, 32); key.position.set(0, 7, 2); sc.add(key);
+  const dl = new T.DirectionalLight(0xffffff, .5); dl.position.set(3, 8, 5); sc.add(dl);
+  const std = o => new T.MeshStandardMaterial(o), isl = new T.Group(); sc.add(isl);
+  const top = new T.Mesh(new T.CylinderGeometry(6.6, 6, .7, 12), std({ color: M.isl, roughness: .9, flatShading: true })); top.position.y = -.36; isl.add(top);
+  const und = new T.Mesh(new T.ConeGeometry(6, 5.5, 12), std({ color: 0x2a2f3d, roughness: 1, flatShading: true })); und.rotation.x = Math.PI; und.position.y = -3.5; isl.add(und);
+  const rg = new T.Mesh(new T.TorusGeometry(6.3, .07, 8, 64), new T.MeshBasicMaterial({ color: M.acc })); rg.rotation.x = Math.PI / 2; isl.add(rg);
+  const mid = new T.Mesh(new T.PlaneGeometry(11, .06), new T.MeshBasicMaterial({ color: M.acc, transparent: true, opacity: .5 })); mid.rotation.x = -Math.PI / 2; mid.position.y = .01; isl.add(mid);
+  for (let i = 0; i < 6; i++) { const a = .25 + i * .5, sp = new T.Mesh(new T.ConeGeometry(.35 + (i % 2) * .2, 1.6 + (i % 3) * .7, 5), std({ color: M.acc, emissive: M.acc, emissiveIntensity: .55, flatShading: true })); sp.position.set(Math.cos(a) * 5.4, .8, -Math.sin(a) * 4.8 - .4); isl.add(sp); }
+  const rocks = Array.from({ length: 5 }, () => { const r = new T.Mesh(new T.DodecahedronGeometry(.5 + Math.random() * .5), std({ color: 0x2a2f3d, flatShading: true })); sc.add(r); return r; });
+  // partículas de clima
+  const N = 380, pg = new T.BufferGeometry(), pa = new Float32Array(N * 3); for (let i = 0; i < N; i++) { pa[i * 3] = (Math.random() - .5) * 22; pa[i * 3 + 1] = Math.random() * 11; pa[i * 3 + 2] = (Math.random() - .5) * 15; }
+  pg.setAttribute('position', new T.BufferAttribute(pa, 3));
+  sc.add(new T.Points(pg, new T.PointsMaterial({ color: M.k === 'rain' ? 0x9fb3ff : M.k === 'ember' ? 0xff8a3c : 0xffffff, size: M.k === 'rain' ? .07 : .11, transparent: true, opacity: .85, blending: T.AdditiveBlending, depthWrite: false })));
+  // efectos
+  const gc = document.createElement('canvas'); gc.width = gc.height = 64; const gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(.35, '#fff9'); gr.addColorStop(1, '#fff0'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
+  const glow = new T.CanvasTexture(gc), spr = (col, s) => { const m = new T.Sprite(new T.SpriteMaterial({ map: glow, color: col, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); m.scale.set(s, s, 1); sc.add(m); return m; };
+  const FXL = [], TL = []; let shake = 0; const after = (d, f) => TL.push({ at: clock() + d, f });
+  const burst = (pos, col, n = 28, sp = 4) => { const A = []; for (let i = 0; i < n; i++) { const s = spr(col, .28 + Math.random() * .2); s.position.copy(pos); A.push([s, new T.Vector3(Math.random() - .5, Math.random() * .9, Math.random() - .5).normalize().multiplyScalar(sp * (.4 + Math.random()))]); }
+    const t0 = clock(); FXL.push(() => { const k = (clock() - t0) / .8; A.forEach(([s, v]) => { s.position.addScaledVector(v, .016); v.y -= .12; s.material.opacity = Math.max(0, 1 - k); }); if (k >= 1) { A.forEach(([s]) => sc.remove(s)); return false; } return true; }); shake = .3; };
+  const ring2 = (p, col) => { const m = new T.Mesh(new T.RingGeometry(.2, .32, 40), new T.MeshBasicMaterial({ color: col, transparent: true, side: T.DoubleSide, blending: T.AdditiveBlending })); m.rotation.x = -Math.PI / 2; m.position.set(p.x, .06, p.z); sc.add(m);
+    const t0 = clock(); FXL.push(() => { const k = (clock() - t0) / .7; m.scale.setScalar(1 + k * 9); m.material.opacity = Math.max(0, 1 - k); if (k >= 1) { sc.remove(m); return false; } return true; }); };
+  const bolt = (a, b, col) => { const P = []; for (let i = 0; i <= 10; i++) { const k = i / 10, j = i && i < 10; P.push(new T.Vector3(lp(a.x, b.x, k) + (j ? (Math.random() - .5) * .9 : 0), lp(a.y, b.y, k) + (j ? (Math.random() - .5) * .6 : 0), lp(a.z, b.z, k))); }
+    const l = new T.Line(new T.BufferGeometry().setFromPoints(P), new T.LineBasicMaterial({ color: col, transparent: true, blending: T.AdditiveBlending })); sc.add(l); const t0 = clock();
+    FXL.push(() => { const k = (clock() - t0) / .4; l.material.opacity = k < 1 ? (Math.random() > .35 ? 1 : .25) : 0; if (k >= 1) { sc.remove(l); return false; } return true; }); };
+  const impact = p => { burst(p, M.acc, 30, 5); if (M.k === 'ember') burst(p, 0xfde047, 16, 3); ring2(p, M.acc); key.intensity = 4.5; if (M.k === 'rain') bolt(new T.Vector3(p.x + (Math.random() - .5) * 2, 10, p.z), p, 0xffffff); };
+  const shoot = (a, b, col, dur, hit) => { const s = spr(col, .9), t0 = clock();
+    FXL.push(() => { const k = Math.min(1, (clock() - t0) / dur); s.position.set(lp(a.x, b.x, k), lp(a.y, b.y, k) + Math.sin(k * Math.PI) * 1.2, lp(a.z, b.z, k)); s.scale.setScalar(.7 + Math.sin(k * 30) * .12);
+      if (Math.random() < .7) { const q = spr(col, .4); q.position.copy(s.position); const q0 = clock(); FXL.push(() => { const kk = (clock() - q0) / .35; q.material.opacity = Math.max(0, 1 - kk); q.scale.setScalar(.4 * (1 - kk)); if (kk >= 1) { sc.remove(q); return false; } return true; }); }
+      if (k >= 1) { sc.remove(s); hit(); return false; } return true; }); };
+  // cartas
+  const rr = (x, a, b, w, h, r) => { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); };
+  const RC = { Legendaria: '#fbbf24', 'Épica': '#c084fc', Rara: '#60a5fa', 'Común': '#94a3b8' };
+  const cardTex = (c, side) => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 352; const x = cv.getContext('2d'), t = new T.CanvasTexture(cv);
+    const paint = im => { x.clearRect(0, 0, 256, 352); rr(x, 4, 4, 248, 344, 20); x.fillStyle = side > 0 ? '#0b2540' : '#3a0f1f'; x.fill(); x.lineWidth = 7; x.strokeStyle = side > 0 ? '#22d3ee' : '#f43f5e'; x.stroke();
+      if (im) { x.save(); rr(x, 16, 16, 224, 210, 12); x.clip(); x.drawImage(im, 16, 4, 224, 224); x.restore(); }
+      x.textAlign = 'center'; x.fillStyle = RC[c.rarity] || '#fff'; x.font = 'bold 15px sans-serif'; x.fillText(c.rarity.toUpperCase(), 128, 248);
+      x.fillStyle = '#fff'; x.font = 'bold 21px sans-serif'; x.fillText(c.name.length > 17 ? c.name.slice(0, 16) + '…' : c.name, 128, 276);
+      x.font = 'bold 30px sans-serif'; x.textAlign = 'left'; x.fillStyle = '#fbbf24'; x.fillText('⚔' + c.atk, 22, 330); x.textAlign = 'right'; x.fillStyle = '#4ade80'; x.fillText('♥' + Math.max(0, c.hp), 234, 330); t.needsUpdate = true; };
+    paint(null); const im = new Image(); im.onload = () => paint(im); im.src = fgeImg(c); return t; };
+  const mk = (c, side, i, n) => { const gr2 = new T.Group(), m = new T.Mesh(new T.PlaneGeometry(1.6, 2.2), new T.MeshBasicMaterial({ map: cardTex(c, side), transparent: true, side: T.DoubleSide })); m.position.y = 1.25; gr2.add(m);
+    const gl = spr(side > 0 ? 0x22d3ee : 0xf43f5e, 3.2); sc.remove(gl); gl.position.set(0, 1.2, -.2); gl.material.opacity = .3; gr2.add(gl);
+    const z = side > 0 ? 2.5 : -2.5, x = (i - (n - 1) / 2) * 2.1; gr2.position.set(x, 0, z); gr2.userData = { z, ph: Math.random() * 6, drop: null, l: null, side }; gr2.rotation.x = -.18; sc.add(gr2); return gr2; };
+  const F = g.myUnits.map((c, i) => mk(c, 1, i, g.myUnits.length)), E = g.botUnits.map((c, i) => mk(c, -1, i, g.botUnits.length));
+  const wp = u => new T.Vector3(u.position.x, 1.3, u.position.z), core = s => new T.Vector3(0, 1.3, s > 0 ? 5 : -5);
+  const summon = u => { if (!u) return; u.userData.drop = clock(); after(.7, () => { ring2(u.position, M.acc); burst(wp(u), M.acc, 22, 3.5); }); };
+  if (ev.sf) summon(F[F.length - 1]); if (ev.se) summon(E[E.length - 1]);
+  const attack = (A, B, dir) => A.forEach((u, i) => { const tgt = B.length ? B[Math.min(i, B.length - 1)] : null; after(.3 + i * .35, () => { u.userData.l = clock(); const to = tgt ? wp(tgt) : core(-dir); shoot(wp(u), to, M.acc, .45, () => impact(to)); }); });
+  if (ev.af) attack(F, E, 1); if (ev.ae) attack(E, F, -1);
+  const lastT = { v: 0 };
+  (function loop(){
+    if (!document.body.contains(host)) { rd.dispose(); rd.forceContextLoss(); return; }
+    const t = clock(), dt = Math.min(.05, t - lastT.v); lastT.v = t;
+    const a = pg.attributes.position.array; for (let i = 0; i < N; i++) { const o = i * 3;
+      if (M.k === 'rain') { a[o + 1] -= 14 * dt; } else if (M.k === 'ember') { a[o + 1] += 1.7 * dt; a[o] += Math.sin(t + i) * .01; } else { a[o + 1] -= 1.4 * dt; a[o] += Math.sin(t * .8 + i) * .012; }
+      if (a[o + 1] < 0) a[o + 1] = 11; if (a[o + 1] > 11) a[o + 1] = 0; }
+    pg.attributes.position.needsUpdate = true; isl.position.y = Math.sin(t * .8) * .12;
+    rocks.forEach((r, i) => { r.position.set(Math.cos(t * .2 + i * 1.25) * 9.5, -.6 + Math.sin(t * .5 + i) * .8, Math.sin(t * .2 + i * 1.25) * 6 - 1); r.rotation.y = t * .4; });
+    [...F, ...E].forEach(u => { const d = u.userData; let y = Math.sin(t * 1.6 + d.ph) * .06, z = d.z;
+      if (d.drop !== null) { const s = Math.min(1, (t - d.drop) / .7); y += (1 - s) * 7 + Math.abs(Math.sin(s * Math.PI * 2.5)) * .5 * (1 - s); if (s >= 1) d.drop = null; }
+      if (d.l !== null) { const k = (t - d.l) / .6; if (k < 1) z -= Math.sin(k * Math.PI) * 1.4 * d.side; else d.l = null; }
+      u.position.y = y; u.position.z = z; });
+    if (M.k === 'rain' && Math.random() < dt * .4) { key.intensity = 5; bolt(new T.Vector3((Math.random() - .5) * 10, 11, -8), new T.Vector3((Math.random() - .5) * 10, 0, -7), 0xdbeafe); }
+    key.intensity = lp(key.intensity, M.k === 'ember' ? 1.3 + Math.sin(t * 5) * .3 : 1.2, dt * 6);
+    for (let i = FXL.length - 1; i >= 0; i--) if (!FXL[i]()) FXL.splice(i, 1);
+    for (let i = TL.length - 1; i >= 0; i--) if (t >= TL[i].at) { const f = TL[i].f; TL.splice(i, 1); f(); }
+    cam.position.set(Math.sin(t * .25) * .7 + (Math.random() - .5) * shake, 5.2 + (Math.random() - .5) * shake * .5, 9.2); shake *= .9; cam.lookAt(0, .9, 0);
+    rd.render(sc, cam); requestAnimationFrame(loop);
+  })();
+}
+</script>
+<!-- ===== FGE ETAPA 3B · Pegar DESPUÉS de la Etapa 3A, antes del </body> real ===== -->
+<script>
+// Personajes originales dibujados en vectores (no necesitan archivos en assets/cards)
+const SVGC = (a, b, body) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><defs><radialGradient id="g" cx=".5" cy=".4" r=".85"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><rect width="300" height="300" fill="url(#g)"/><g fill="#fff" opacity=".45"><circle cx="38" cy="48" r="2.5"/><circle cx="262" cy="70" r="2"/><circle cx="60" cy="250" r="2"/><circle cx="248" cy="240" r="3"/><circle cx="270" cy="150" r="1.8"/></g>${body}</svg>`);
+const CHAR = {
+  spark: SVGC('#0e7490', '#082f49', `<path d="M80 235 C60 165 150 175 140 125 C130 85 190 75 200 112" fill="none" stroke="#0e7490" stroke-width="44" stroke-linecap="round"/><path d="M80 235 C60 165 150 175 140 125 C130 85 190 75 200 112" fill="none" stroke="#22d3ee" stroke-width="30" stroke-linecap="round"/><ellipse cx="212" cy="100" rx="36" ry="28" fill="#22d3ee"/><polygon points="195,80 186,42 214,72" fill="#fde047"/><polygon points="224,76 240,40 244,84" fill="#fde047"/><circle cx="222" cy="96" r="9" fill="#fff"/><circle cx="224" cy="96" r="4.5" fill="#0f172a"/><polygon points="238,108 268,114 240,124" fill="#0e7490"/><polygon points="150,150 122,205 150,192 134,248 188,172 160,175" fill="#fde047" stroke="#fff" stroke-width="2"/>`),
+  phoenix: SVGC('#b45309', '#431407', `<path d="M150 135 C60 95 28 155 48 205 C90 172 120 192 150 192Z" fill="#fb923c"/><path d="M150 135 C240 95 272 155 252 205 C210 172 180 192 150 192Z" fill="#fb923c"/><path d="M150 82 C108 122 118 205 150 255 C182 205 192 122 150 82Z" fill="#f97316"/><path d="M134 245 C108 290 130 298 150 270 C170 298 192 290 166 245Z" fill="#fde047"/><circle cx="150" cy="98" r="27" fill="#fb923c"/><path d="M138 76 C132 42 150 52 150 28 C156 52 172 42 162 76Z" fill="#fde047"/><circle cx="140" cy="96" r="6" fill="#fff"/><circle cx="160" cy="96" r="6" fill="#fff"/><circle cx="141" cy="97" r="3" fill="#0f172a"/><circle cx="159" cy="97" r="3" fill="#0f172a"/><polygon points="150,104 141,118 159,118" fill="#facc15"/>`),
+  shadow: SVGC('#4c1d95', '#1e1b4b', `<polygon points="68,58 106,122 58,152" fill="#312e81"/><polygon points="232,58 194,122 242,152" fill="#312e81"/><ellipse cx="150" cy="170" rx="88" ry="82" fill="#4c1d95"/><polygon points="150,118 108,200 150,248 192,200" fill="#7c3aed"/><ellipse cx="150" cy="216" rx="32" ry="23" fill="#ddd6fe"/><ellipse cx="150" cy="204" rx="10" ry="7" fill="#0f172a"/><path d="M92 148 L132 160 L98 174Z" fill="#facc15"/><path d="M208 148 L168 160 L202 174Z" fill="#facc15"/><polygon points="138,228 144,247 150,228" fill="#fff"/><polygon points="150,228 156,247 162,228" fill="#fff"/>`),
+  titan: SVGC('#64748b', '#1e293b', `<rect x="58" y="150" width="52" height="98" rx="12" fill="#475569"/><rect x="190" y="150" width="52" height="98" rx="12" fill="#475569"/><rect x="104" y="185" width="92" height="78" rx="12" fill="#94a3b8"/><rect x="108" y="68" width="84" height="70" rx="14" fill="#cbd5e1"/><rect x="120" y="96" width="24" height="13" rx="3" fill="#22d3ee"/><rect x="156" y="96" width="24" height="13" rx="3" fill="#22d3ee"/><path d="M150 138 L140 162 L158 178 L146 204" stroke="#22d3ee" stroke-width="4" fill="none"/><rect x="132" y="120" width="36" height="8" rx="3" fill="#475569"/>`),
+  pix: SVGC('#a21caf', '#3b0764', `<polygon points="84,52 132,122 66,142" fill="#ea580c"/><polygon points="216,52 168,122 234,142" fill="#ea580c"/><path d="M58 152 Q150 88 242 152 Q236 232 150 258 Q64 232 58 152Z" fill="#fb923c"/><path d="M58 176 Q108 202 150 258 Q78 238 58 176Z" fill="#fff7ed"/><path d="M242 176 Q192 202 150 258 Q222 238 242 176Z" fill="#fff7ed"/><rect x="58" y="128" width="184" height="24" rx="6" fill="#7e22ce"/><rect x="132" y="126" width="36" height="28" rx="4" fill="#cbd5e1"/><ellipse cx="116" cy="182" rx="12" ry="9" fill="#0f172a"/><ellipse cx="184" cy="182" rx="12" ry="9" fill="#0f172a"/><circle cx="119" cy="179" r="3" fill="#fff"/><circle cx="187" cy="179" r="3" fill="#fff"/><ellipse cx="150" cy="234" rx="9" ry="6" fill="#0f172a"/>`),
+  medic: SVGC('#0f766e', '#042f2e', `<path d="M66 290 Q76 202 150 196 Q224 202 234 290Z" fill="#f8fafc"/><polygon points="150,198 124,232 150,262 176,232" fill="#14b8a6"/><circle cx="150" cy="130" r="64" fill="#14b8a6"/><circle cx="150" cy="60" r="22" fill="#14b8a6"/><circle cx="150" cy="144" r="48" fill="#fde0c8"/><path d="M100 132 Q150 68 200 132 Q172 108 150 110 Q128 108 100 132Z" fill="#14b8a6"/><rect x="106" y="124" width="88" height="30" rx="15" fill="#0f172a" opacity=".85"/><circle cx="130" cy="139" r="14" fill="#67e8f9"/><circle cx="170" cy="139" r="14" fill="#67e8f9"/><circle cx="126" cy="135" r="4" fill="#fff"/><circle cx="166" cy="135" r="4" fill="#fff"/><path d="M134 168 Q150 183 166 168" stroke="#9f1239" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="204" y="196" width="10" height="50" rx="4" fill="#a7f3d0"/><rect x="200" y="190" width="18" height="8" rx="3" fill="#0f172a"/>`),
+  turret: SVGC('#1d4ed8', '#172554', `<rect x="76" y="236" width="148" height="32" rx="8" fill="#1e3a8a"/><rect x="104" y="180" width="92" height="62" rx="10" fill="#3b82f6"/><path d="M98 182 A52 52 0 0 1 202 182Z" fill="#60a5fa"/><circle cx="150" cy="166" r="15" fill="#fde047"/><circle cx="150" cy="166" r="6" fill="#dc2626"/><rect x="196" y="148" width="72" height="22" rx="6" fill="#1e293b"/><polygon points="268,148 296,159 268,170" fill="#fde047"/><rect x="118" y="196" width="64" height="8" rx="3" fill="#bfdbfe"/><rect x="118" y="212" width="64" height="8" rx="3" fill="#bfdbfe"/>`),
+  meteor: SVGC('#be123c', '#4c0519', `<path d="M40 30 Q130 100 150 150 L112 178 Q96 96 40 30Z" fill="#fb923c" opacity=".85"/><path d="M92 20 Q168 84 186 134 L160 150 Q144 84 92 20Z" fill="#fde047" opacity=".7"/><circle cx="172" cy="178" r="72" fill="#7f1d1d" stroke="#f97316" stroke-width="8"/><circle cx="142" cy="152" r="14" fill="#450a0a"/><circle cx="204" cy="206" r="19" fill="#450a0a"/><circle cx="196" cy="148" r="9" fill="#450a0a"/><path d="M134 172 L166 182 L134 192Z" fill="#fde047"/><path d="M210 172 L178 182 L210 192Z" fill="#fde047"/><path d="M146 214 L198 214 L188 230 L156 230Z" fill="#fde047"/>`)
+};
+FGE_CARDS.forEach(c => { c.image = CHAR[c.id]; FGE_OK[c.id] = true; });
+const FGE_FILE = { volt: 'spark', phoenix: 'phoenix', shadow: 'shadow', titan: 'titan', pixel: 'pix', nova: 'medic', turret: 'turret', meteor: 'meteor' };
+const _fa3b = fgeCardArena;
+fgeCardArena = function(){
+  _fa3b();
+  document.querySelectorAll('.fge-arena-page img[src*="assets/cards/"]').forEach(im => {
+    const f = (im.getAttribute('src').match(/cards\/(\w+)\.webp/) || [])[1]; if (CHAR[FGE_FILE[f]]) im.src = CHAR[FGE_FILE[f]];
+  });
+};
+</script>
 
 
 </html>
