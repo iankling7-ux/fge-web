@@ -1984,6 +1984,106 @@ viewArena = async function(){
   try { await loadThree(); FX = fxBuild(host); FX.set('moneda'); }
   catch (e) { FX = null; host.innerHTML = '<p class="mut" style="padding:20px">No se pudo cargar el 3D en este dispositivo. Los juegos funcionan igual.</p>'; }
 };
+</script> 
+<!-- ===== FGE ETAPA 3A · Pegar DESPUÉS de las Etapas 1 y 2, antes del </body> real ===== -->
+<!-- IMPORTANTE: antes ejecutá fge-etapa3a.sql en Supabase (SQL Editor) -->
+<style>
+.fgb{position:relative;height:clamp(240px,42vh,380px);margin:6px 0;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#173254,#060b16 80%)}
+.fgb canvas{display:block;width:100%;height:100%}
+.fge-battle-scene:not(.no3d) .fge-field-row{display:none}
+.lore img{width:100%;max-height:300px;object-fit:cover;border-radius:12px;margin-bottom:10px}
+.lore .st{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.lore .sk{padding:10px 12px;border-radius:10px;background:#12305a;margin:10px 0;font-size:14px}
+.lore p{line-height:1.7;color:#c3cfe4}
+</style>
+<script>
+const LORE = {
+  spark:  { skill: 'Descarga', story: 'Volt nació de una sobrecarga en el servidor durante la primera final de FastGame. Cuando las luces del estadio virtual parpadearon, una tormenta de plasma tomó forma y juró proteger cada torneo.' },
+  phoenix:{ skill: 'Renacer', story: 'Fénix Renacido perdió su cuenta en un lag de 999 de ping. De las cenizas del servidor volvió con el nombre intacto y la misión de recordarle a la comunidad que siempre se puede volver a jugar.' },
+  shadow: { skill: 'Ataque veloz', story: 'Sombra Alfa llegó desde el modo espectador. Nadie la vio entrar a la sala, pero su nombre ya estaba primero en el ranking de la noche. Golpea antes de que el rival termine de elegir.' },
+  titan:  { skill: 'Muro de hierro', story: 'Titán de Hierro fue forjado con las llaves rotas de los primeros brackets. Dicen que nunca perdió una ronda defendiendo el núcleo, porque no sabe retroceder.' },
+  pix:    { skill: 'Filo pixelado', story: 'Pixel Ninja vivía escondido en los píxeles muertos de la pantalla de carga. Cada vez que ataca se vuelve un poco más rápido y un poco más imposible de ver.' },
+  medic:  { skill: 'Reparación', story: 'La Dra. Nova trabajaba en la enfermería de los servidores, curando partidas corruptas. Un día decidió curar también a los jugadores, y se unió a FastGame.' },
+  turret: { skill: 'Guardia FGE', story: 'La Torreta FGE fue instalada para custodiar la sala de inscripciones. Aprendió sola a pelear y desde entonces nadie entra al bracket sin pasar por ella.' },
+  meteor: { skill: 'Impacto', story: 'Lluvia de Meteoros cayó el día que cerró la primera temporada. Es poderosa, pero frágil: gasta toda su fuerza en un solo golpe.' }
+};
+// Si falta la imagen en assets/cards, se usa una ilustración de reemplazo (degradé + criatura)
+const FGE_OK = {}, FGE_FB = {};
+FGE_CARDS.forEach(c => { const i = new Image(); i.onload = () => FGE_OK[c.id] = true; i.src = c.image || 'assets/cards/shadow.webp'; });
+const fgeFall = c => {
+  if (FGE_FB[c.id]) return FGE_FB[c.id];
+  const cv = document.createElement('canvas'); cv.width = 300; cv.height = 400; const x = cv.getContext('2d');
+  const cs = (c.art.match(/#[0-9a-f]{3,6}/gi) || ['#12305a', '#38bdf8']), gr = x.createLinearGradient(0, 0, 300, 400);
+  cs.forEach((k, i) => gr.addColorStop(i / Math.max(1, cs.length - 1), k)); x.fillStyle = gr; x.fillRect(0, 0, 300, 400);
+  x.font = '170px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(c.emoji, 150, 200);
+  return FGE_FB[c.id] = cv.toDataURL();
+};
+const fgeImg = c => FGE_OK[c.id] ? (c.image || 'assets/cards/shadow.webp') : fgeFall(c);
+// Imágenes rotas en las cartas 2D: reemplazo automático
+document.addEventListener('error', e => {
+  const im = e.target; if (!im || im.tagName !== 'IMG' || !/assets\/cards\//.test(im.src)) return;
+  const f = (im.src.match(/cards\/(\w+)\.webp/) || [])[1], id = { volt: 'spark', pixel: 'pix', nova: 'medic' }[f] || f, c = FGE_CARDS.find(k => k.id === id); if (!c) return;
+  im.onerror = null; im.src = fgeFall(c);
+}, true);
+function fgeLore(id){
+  const c = fgeCardBy(id), L = LORE[id] || {};
+  mdl(c.name, `<div class="lore"><img src="${esc(fgeImg(c))}" alt="${esc(c.name)}"><div class="st"><span class="tag">${esc(c.rarity)}</span><span class="tag">Costo ${c.cost}</span><span class="tag">⚔ ${c.atk}</span><span class="tag">♥ ${c.hp}</span></div><div class="sk"><b>${esc(L.skill || 'Habilidad')}:</b> ${esc(c.desc)}</div><p>${esc(L.story || '')}</p></div>`);
+}
+// Colección: tocar una carta muestra su historia
+const _fa = fgeCardArena;
+fgeCardArena = function(){
+  _fa(); const box = document.querySelector('.fge-card-collection'); if (!box) return;
+  box.innerHTML = FGE_CARDS.map((c, i) => fgeCardMarkup(c, i, false).replace('fgeCardPlay(' + i + ')', "fgeLore('" + c.id + "')")).join('');
+};
+
+// ---- Combate 3D (se sincroniza con el estado del juego) ----
+let fgePrev = null; const fgeTex = {};
+const _fs = fgeCardStartLocal; fgeCardStartLocal = function(){ fgePrev = null; _fs(); };
+const _fr = fgeCardRender; fgeCardRender = function(){ _fr(); fgeSync3D(); };
+
+async function fgeSync3D(){
+  const g = fgeCardGame, sc0 = document.querySelector('.fge-battle-scene'), mid = sc0 && sc0.querySelector('.fge-battle-mid');
+  if (!g || !mid) return;
+  const p = fgePrev || { my: 0, bot: 0, mc: 25, bc: 25 };
+  fgePrev = { my: g.myUnits.length, bot: g.botUnits.length, mc: g.myCore, bc: g.botCore };
+  const ev = { sf: g.myUnits.length > p.my, se: g.botUnits.length > p.bot, af: g.botCore < p.bc, ae: g.myCore < p.mc };
+  if (g.over && !g.rep) { g.rep = true; fgeReport(g.myCore > 0); }
+  const host = document.createElement('div'); host.className = 'fgb'; mid.replaceWith(host);
+  try { await loadThree(); } catch (e) { sc0.classList.add('no3d'); host.remove(); return; }
+  try { fgeDraw(host, g, ev); } catch (e) { sc0.classList.add('no3d'); host.remove(); }
+}
+async function fgeReport(won){
+  const { data, error } = await sb.rpc('fge_clash_result', { p_won: won });
+  if (error) return toast('No se pudo registrar el ELO: ' + error.message);
+  toast(data > 0 ? 'Victoria: +' + data + ' ELO' : data < 0 ? 'Derrota: ' + data + ' ELO' : 'Victoria. Ya llegaste al máximo de ELO diario contra la IA.');
+  await loadMe(); header();
+}
+function fgeDraw(host, g, ev){
+  const T = THREE, W = host.clientWidth || 600, H = host.clientHeight || 300;
+  const rd = new T.WebGLRenderer({ antialias: true, alpha: true }); rd.setPixelRatio(Math.min(devicePixelRatio, 2)); rd.setSize(W, H); host.appendChild(rd.domElement);
+  const sc = new T.Scene(), cam = new T.PerspectiveCamera(45, W / H, .1, 100); cam.position.set(0, 4.6, 8); cam.lookAt(0, .6, 0);
+  const fl = new T.Mesh(new T.PlaneGeometry(20, 12), new T.MeshBasicMaterial({ color: 0x0a1a2e })); fl.rotation.x = -Math.PI / 2; sc.add(fl);
+  const grid = new T.GridHelper(20, 20, 0x22d3ee, 0x16314f); grid.position.y = .01; sc.add(grid);
+  const load = u => fgeTex[u] || (fgeTex[u] = new T.TextureLoader().load(u));
+  const label = c => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const x = cv.getContext('2d'); x.fillStyle = '#000a'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#fff'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('⚔' + c.atk + '  ♥' + Math.max(0, c.hp), 128, 34); return new T.CanvasTexture(cv); };
+  const mk = (c, side, i, n) => { const gr = new T.Group(), z = side > 0 ? 2.4 : -2.4;
+    const card = new T.Mesh(new T.PlaneGeometry(1.5, 2), new T.MeshBasicMaterial({ map: load(fgeImg(c)), side: T.DoubleSide })); card.position.y = 1.05;
+    const fr = new T.Mesh(new T.PlaneGeometry(1.62, 2.12), new T.MeshBasicMaterial({ color: side > 0 ? 0x22d3ee : 0xf43f5e })); fr.position.set(0, 1.05, -.01);
+    const lb = new T.Mesh(new T.PlaneGeometry(1.4, .35), new T.MeshBasicMaterial({ map: label(c), transparent: true })); lb.position.set(0, .05, .02);
+    gr.add(fr, card, lb); gr.rotation.x = -.25; gr.position.set((i - (n - 1) / 2) * 2, 0, z); gr.userData = { z, x: gr.position.x }; sc.add(gr); return gr; };
+  const F = g.myUnits.map((c, i) => mk(c, 1, i, g.myUnits.length)), E = g.botUnits.map((c, i) => mk(c, -1, i, g.botUnits.length));
+  const t0 = performance.now();
+  (function loop(){
+    if (!document.body.contains(host)) { rd.dispose(); rd.forceContextLoss(); return; }
+    const t = (performance.now() - t0) / 1000; let shake = 0;
+    const drop = (u, k) => { if (!u) return; const s = Math.min(1, t / .7); u.position.y = (1 - s) * 6 + Math.abs(Math.sin(s * Math.PI * 2.5)) * .5 * (1 - s); u.scale.setScalar(1 + (1 - s) * .25 * k); };
+    if (ev.sf) drop(F[F.length - 1], 1); if (ev.se) drop(E[E.length - 1], 1);
+    const lunge = (arr, dir) => { const s = t / .9; if (s > 0 && s < 1) { const d = Math.sin(s * Math.PI) * 2.6 * dir; arr.forEach(u => u.position.z = u.userData.z - d); if (s > .45 && s < .6) shake = .08; } };
+    if (ev.af) lunge(F, 1); if (ev.ae) lunge(E, -1);
+    cam.position.x = shake ? (Math.random() - .5) * shake * 4 : 0;
+    rd.render(sc, cam); requestAnimationFrame(loop);
+  })();
+}
 </script>
 
 
