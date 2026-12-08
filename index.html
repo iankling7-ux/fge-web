@@ -1859,7 +1859,132 @@ viewPlus = async function(){
   const hora = fx ? new Date(fx.at).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   st.querySelector('h1')?.insertAdjacentHTML('afterend', `<p class="rate">${fx ? `Precio oficial: <b>US$ 3,99</b> al dólar oficial vendedor de hoy ($${fx.v.toLocaleString('es-AR')}) = <b>$${Number(cfg.plus_amount_ars).toLocaleString('es-AR')} ARS</b>. Cotización actualizada el ${hora}. El monto cambia según el día en que lo pagues.` : `Precio oficial: <b>US$ 3,99</b>. No pudimos obtener la cotización ahora; el monto en pesos que ves es el último cargado por el administrador.`}</p>`);
 };
+</script><!-- ===== FGE ETAPA 2 · Pegar DESPUÉS del parche de la Etapa 1, antes del último </body> ===== -->
+<style>
+#top nav a[href="#/minijuegos"]{display:none!important}
+.arst{height:clamp(300px,54vh,470px);border-radius:20px;overflow:hidden;border:1px solid #223451;background:radial-gradient(ellipse at 50% 30%,#12304f,#070d1a 75%);margin:14px 0;position:relative}
+.arst canvas{display:block;width:100%;height:100%}
+.arp{margin-bottom:14px}.arp[hidden],.arst[hidden]{display:none}
+.artabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0;scrollbar-width:none}.artabs button{flex:none}
+</style>
+<script>
+let arTab = 'moneda', FX = null;
+const AR_TABS = [['moneda','🪙 Moneda'],['dado','🎲 Dado'],['ruleta','🎡 Ruleta'],['quiz','🧠 Quiz'],['memoria','🧩 Memoria'],['reflejos','⚡ Reflejos']];
+fge30MiniGames = function(){ location.hash = '#/arena'; };   // Minijuegos ahora vive dentro de Arena
+
+function loadThree(){
+  return window.THREE ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+}
+const ez = u => u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, lp = (a, b, t) => a + (b - a) * t;
+
+function fxBuild(host){
+  const T = THREE, M = o => new T.MeshStandardMaterial(o);
+  const rd = new T.WebGLRenderer({ antialias: true, alpha: true }); rd.setPixelRatio(Math.min(devicePixelRatio, 2)); rd.setSize(host.clientWidth, host.clientHeight); host.appendChild(rd.domElement);
+  const sc = new T.Scene(), cam = new T.PerspectiveCamera(45, host.clientWidth / host.clientHeight, .1, 100);
+  sc.add(new T.AmbientLight(0xffffff, .75)); const dl = new T.DirectionalLight(0xffffff, .9); dl.position.set(4, 9, 6); sc.add(dl);
+  const tb = new T.Mesh(new T.CircleGeometry(10, 64), M({ color: 0x0b5d3b, roughness: .95 })); tb.rotation.x = -Math.PI / 2; sc.add(tb);
+  const cv = (w, fn) => { const c = document.createElement('canvas'); c.width = c.height = w; fn(c.getContext('2d'), w); return new T.CanvasTexture(c); };
+  // Moneda
+  const face = t => M({ map: cv(256, (x, w) => { x.fillStyle = '#d9a520'; x.fillRect(0, 0, w, w); x.fillStyle = '#5a3a05'; x.font = 'bold 120px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w / 2, w / 2 + 8); }), metalness: .5, roughness: .4 });
+  const coin = new T.Mesh(new T.CylinderGeometry(1.1, 1.1, .14, 48), [M({ color: 0xc99a1c, metalness: .6, roughness: .35 }), face('FG'), face('✚')]); sc.add(coin);
+  // Dado
+  const PIP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const dface = n => M({ map: cv(256, (x, w) => { x.fillStyle = '#f8fafc'; x.fillRect(0, 0, w, w); x.fillStyle = n === 1 ? '#dc2626' : '#0f172a'; PIP[n].forEach(i => { x.beginPath(); x.arc(60 + (i % 3) * 68, 60 + Math.floor(i / 3) * 68, 19, 0, 7); x.fill(); }); }), roughness: .35 });
+  const NRM = { 3: [1, 0, 0], 4: [-1, 0, 0], 1: [0, 1, 0], 6: [0, -1, 0], 2: [0, 0, 1], 5: [0, 0, -1] };
+  const die = new T.Mesh(new T.BoxGeometry(1.3, 1.3, 1.3), [3, 4, 1, 6, 2, 5].map(dface)); sc.add(die);
+  // Ruleta
+  const wh = new T.Group(), flat = new T.Group(); flat.rotation.x = -Math.PI / 2; flat.position.y = .31; wh.add(flat);
+  const bowl = new T.Mesh(new T.CylinderGeometry(3.5, 3.5, .3, 64), M({ color: 0x4a2a12, roughness: .6 })); bowl.position.y = .15; wh.add(bowl);
+  const a = 2 * Math.PI / 37;
+  WHEEL.forEach((n, i) => {
+    flat.add(new T.Mesh(new T.CircleGeometry(3.05, 3, i * a - a / 2, a), M({ color: n === 0 ? 0x15803d : REDS.has(n) ? 0xb91c1c : 0x111827, side: T.DoubleSide })));
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: cv(64, (x, w) => { x.fillStyle = '#fff'; x.font = 'bold 38px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, w / 2, w / 2); }), transparent: true }));
+    sp.scale.set(.42, .42, 1); sp.position.set(2.5 * Math.cos(i * a), 2.5 * Math.sin(i * a), .05); flat.add(sp);
+  });
+  const hub = new T.Mesh(new T.CylinderGeometry(.5, .5, .3, 24), M({ color: 0xfbbf24, metalness: .7, roughness: .3 })); hub.rotation.x = Math.PI / 2; hub.position.z = .1; flat.add(hub); sc.add(wh);
+  const ball = new T.Mesh(new T.SphereGeometry(.14, 16, 16), M({ color: 0xffffff, roughness: .2 })); sc.add(ball);
+
+  const HOME = { moneda: [[0, 5.5, 7.5], [0, .5, 0]], dado: [[0, 5.5, 7.5], [0, .5, 0]], ruleta: [[0, 8, 6.5], [0, 0, 0]] };
+  const setCam = (p, l) => { cam.position.set(...p); cam.lookAt(...l); };
+  const set = g => { coin.visible = g === 'moneda'; die.visible = g === 'dado'; wh.visible = ball.visible = g === 'ruleta';
+    coin.position.set(0, .07, 0); coin.rotation.set(0, 0, 0); die.position.set(.3, .65, 0); ball.position.set(3.3, .46, 0); setCam(...HOME[g]); };
+  const run = (ms, step) => new Promise(ok => { const t0 = performance.now(); (function f(){ const u = Math.min(1, (performance.now() - t0) / ms); step(u); u < 1 ? requestAnimationFrame(f) : ok(); })(); });
+  // Cámara: se aleja mientras sube y se acerca al caer
+  const camAt = (u, h, f, c, lk) => { const A = u < .45 ? [h, f, ez(u / .45)] : [f, c, ez((u - .45) / .55)];
+    cam.position.set(lp(A[0][0], A[1][0], A[2]), lp(A[0][1], A[1][1], A[2]), lp(A[0][2], A[1][2], A[2])); cam.lookAt(...lk); };
+
+  const doCoin = cara => run(2800, u => {
+    coin.position.y = .07 + 6 * 4 * u * (1 - u);
+    coin.rotation.x = ((cara ? 0 : 1) * Math.PI + Math.PI * 8) * (1 - Math.pow(1 - u, 2));
+    coin.rotation.z = Math.sin(u * Math.PI) * .35 * (1 - u);
+    camAt(u, [0, 5.5, 7.5], [0, 9, 15], [0, 3.6, 3.2], [0, Math.max(.4, coin.position.y * .35), 0]);
+  });
+  const doDie = n => { const fin = new T.Quaternion().setFromUnitVectors(new T.Vector3(...NRM[n]), new T.Vector3(0, 1, 0)), ax = new T.Vector3(Math.random(), Math.random(), Math.random()).normalize(), sq = new T.Quaternion();
+    return run(3000, u => {
+      const b = u > .7 ? Math.abs(Math.sin((u - .7) / .3 * Math.PI * 2)) * .7 * (1 - (u - .7) / .3) : 0, x = lp(-3, .3, ez(u));
+      die.position.set(x, .65 + 6.5 * 4 * u * (1 - u) + b, lp(1.5, 0, ez(u)));
+      sq.setFromAxisAngle(ax, u * 18); die.quaternion.copy(sq).slerp(fin, ez(Math.max(0, (u - .55) / .45)));
+      camAt(u, [0, 5.5, 7.5], [0, 10, 14], [.3, 4.2, 3], [x * .5, .6, 0]);
+    }); };
+  const doRoul = n => { const phi = WHEEL.indexOf(n) * a, ry0 = wh.rotation.y, wTot = Math.PI * 4, psiE = phi + ry0 + wTot - Math.PI * 12, bx = 2.8 * Math.cos(psiE), bz = -2.8 * Math.sin(psiE);
+    return run(6500, u => {
+      wh.rotation.y = ry0 + wTot * (1 - Math.pow(1 - u, 2));
+      const psi = psiE * (1 - Math.pow(1 - u, 2.4)) + 0, R = 3.3 - .5 * ez(Math.max(0, (u - .55) / .45));
+      ball.position.set(R * Math.cos(psi), .46, -R * Math.sin(psi));
+      const k = ez(Math.max(0, (u - .5) * 2));
+      camAt(u, [0, 8, 6.5], [0, 11, 11], [bx * .5, 4.5, bz * .5 + 3], [ball.position.x * k, .3, ball.position.z * k]);
+    }); };
+
+  const rs = () => { const w = host.clientWidth, h = host.clientHeight; if (!w) return; rd.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  addEventListener('resize', rs);
+  (function loop(){ if (!document.body.contains(host)) { removeEventListener('resize', rs); rd.dispose(); return; } rd.render(sc, cam); requestAnimationFrame(loop); })();
+  return { set, rs, coin: doCoin, dice: doDie, roul: doRoul };
+}
+
+function arGo(t){
+  arTab = t; const three = ['moneda', 'dado', 'ruleta'].includes(t);
+  document.querySelectorAll('#artabs button').forEach(b => b.classList.toggle('alt', b.dataset.t !== t));
+  document.getElementById('arst').hidden = !three;
+  document.querySelectorAll('.arp').forEach(p => p.hidden = p.id !== 'arp-' + t);
+  const g = document.getElementById('fge30GameArea'); g.innerHTML = '';
+  if (three) { FX && (FX.rs(), FX.set(t)); return; }
+  ({ quiz: fge30StartQuiz, memoria: fge30StartMemory, reflejos: fge30StartReflex })[t]();
+}
+const arFX = () => FX || { coin: async () => {}, dice: async () => {}, roul: async () => {} };
+async function arCoin(e){
+  e.preventDefault(); if (busy) return; busy = true; const f = new FormData(e.target);
+  const { data, error } = await sb.rpc('play_coinflip', { p_bet: +f.get('bet'), p_side: e.submitter.value }); if (error) { busy = false; return toast(error.message); }
+  await arFX().coin(data.outcome === 'cara'); afterPlay(data, 'Salió ' + data.outcome);
+}
+async function arDice(e){
+  e.preventDefault(); if (busy) return; busy = true; const f = new FormData(e.target);
+  const { data, error } = await sb.rpc('play_dice', { p_bet: +f.get('bet'), p_number: +f.get('num') }); if (error) { busy = false; return toast(error.message); }
+  await arFX().dice(+data.outcome); afterPlay(data, 'Salió ' + data.outcome);
+}
+async function arRoul(e){
+  e.preventDefault(); if (busy) return; busy = true; const f = new FormData(e.target), type = f.get('type');
+  const { data, error } = await sb.rpc('play_roulette', { p_bet: +f.get('bet'), p_type: type, p_value: type === 'number' ? +f.get('num') : null }); if (error) { busy = false; return toast(error.message); }
+  await arFX().roul(+data.outcome); afterPlay(data, 'Salió ' + data.outcome + ' (' + data.color + ')');
+}
+
+viewArena = async function(){
+  if (!me) { app.innerHTML = '<div class="card">Para jugar, <a href="#/login">ingresá o creá tu cuenta</a>.</div>'; return; }
+  arTab = 'moneda'; const plus = isPlus(), bet = '<label>Apuesta (🪙)<input type="number" name="bet" min="10" value="500"></label>';
+  app.innerHTML = `<h1>Arena FGE</h1><p class="mut" style="margin:4px 0 12px">Casino con Monedas FGE (no valen dinero), quiz y desafíos. El ELO no se apuesta: se gana jugando.</p>
+  <div class="card row" style="justify-content:space-between"><div><div class="mut">Tu saldo</div><h2 id="bal">🪙 ${cf(profile.coins)}</h2></div><div><button onclick="rpc('claim_daily',{},'¡Recompensa reclamada!')">Recompensa diaria (${plus ? '8.000' : '1.000'})</button><div class="mut" style="margin-top:4px">${plus ? 'Plan Plus' : 'Free: 5.000 la primera vez, luego 1.000 por día'}</div></div></div>
+  <div class="artabs" id="artabs" style="margin-top:14px">${AR_TABS.map(([k, l]) => `<button data-t="${k}" class="${k === 'moneda' ? '' : 'alt'}" onclick="arGo('${k}')">${l}</button>`).join('')}<a class="btn alt" href="#/arena-clash">⚔️ Arena Clash</a></div>
+  <div id="arst" class="arst"></div>
+  <div class="card arp" id="arp-moneda"><h3>Moneda · x2</h3><form onsubmit="arCoin(event)">${bet}<div class="two"><button name="side" value="cara">Cara</button><button name="side" value="cruz">Cruz</button></div></form></div>
+  <div class="card arp" id="arp-dado" hidden><h3>Dado · x5</h3><form onsubmit="arDice(event)">${bet}<label>Tu número<select name="num">${[1,2,3,4,5,6].map(n => `<option>${n}</option>`).join('')}</select></label><button>Lanzar el dado</button></form></div>
+  <div class="card arp" id="arp-ruleta" hidden><h3>Ruleta europea</h3><p class="mut">37 casilleros. El 0 es verde y pierde todas las apuestas excepto número exacto.</p><form onsubmit="arRoul(event)">${bet}<label>Apostás a<select name="type"><option value="red">Rojo · x2</option><option value="black">Negro · x2</option><option value="even">Par · x2</option><option value="odd">Impar · x2</option><option value="dozen1">1ª docena · x3</option><option value="dozen2">2ª docena · x3</option><option value="dozen3">3ª docena · x3</option><option value="number">Número exacto · x36</option></select></label><label>Número exacto (solo si elegiste esa opción)<input type="number" name="num" min="0" max="36" value="7"></label><button>Girar ruleta</button></form></div>
+  <div id="fge30GameArea"></div>
+  <h3 style="margin:18px 0 8px">Últimas apuestas</h3><div class="card scroll"><table><tr><th>Juego</th><th>Resultado</th><th>Apuesta</th><th>Balance</th></tr><tbody id="hist"></tbody></table></div>`;
+  loadHist(); FX = null; const host = document.getElementById('arst');
+  try { await loadThree(); FX = fxBuild(host); FX.set('moneda'); }
+  catch (e) { FX = null; host.innerHTML = '<p class="mut" style="padding:20px">No se pudo cargar el 3D en este dispositivo. Los juegos funcionan igual.</p>'; }
+};
 </script>
+
 
 </html>
 <style>
