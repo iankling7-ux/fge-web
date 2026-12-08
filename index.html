@@ -1899,3 +1899,90 @@ body:has(.fge-arena-page) .fge-shell{max-width:100%!important}
 @media(prefers-reduced-motion:reduce){.fge-arena-page *{animation:none!important;transition:none!important}}
 
 </style>
+<!-- ===== FGE ETAPA 1 · Pegar justo ANTES del último </body> de index.html ===== -->
+<style>
+/* Logo con aire (menú) */
+#top .logo{gap:12px!important;padding:2px 0}
+#top .logo .fgi{height:42px!important;width:42px!important;margin:0!important;padding:3px;background:#0b1426;border:1px solid #2a3f63;border-radius:12px;box-shadow:0 0 18px #22d3ee22}
+#top{padding-top:max(14px,env(safe-area-inset-top))!important;padding-bottom:14px!important}
+/* Inicio profesional */
+.fgh{max-width:1100px;margin:0 auto}
+.fgh .hero2{padding:clamp(34px,6vw,72px) 16px}
+.fgh .lgw{display:inline-block;padding:18px 26px;margin-bottom:22px;border:1px solid #22d3ee33;border-radius:22px;background:radial-gradient(ellipse at center,#0d2a4d88,transparent 75%)}
+.fgh .lgw .lg{margin:0;width:min(300px,64vw)}
+.fgh h1{font-size:clamp(32px,6vw,60px)!important;line-height:1.05;letter-spacing:-.03em}
+.fgh .sub{max-width:40em;margin:16px auto 24px;color:#aab8d2;font-size:clamp(15px,2vw,18px);line-height:1.7}
+.fgh .sec2{margin:56px 0 18px}
+.fgh .sec2 h2{font-size:clamp(24px,3.4vw,34px);letter-spacing:-.02em}
+.fgh .pil{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.fgh .pil .card{padding:22px}
+.fgh .pil .ic{font-size:30px;display:block;margin-bottom:10px}
+.fgh .pil p{color:#91a0bd;font-size:14px;line-height:1.65;margin:6px 0 0}
+.fgh .steps{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));counter-reset:s}
+.fgh .steps .card{position:relative;padding:22px 20px 20px;counter-increment:s}
+.fgh .steps .card:before{content:"0" counter(s);font:700 26px 'Chakra Petch';color:#22d3ee;display:block;margin-bottom:6px}
+.fgh .rv{opacity:0;transform:translateY(22px);transition:opacity .6s ease,transform .6s ease}
+.fgh .rv.in{opacity:1;transform:none}
+.fgh .rv:nth-child(2){transition-delay:.08s}.fgh .rv:nth-child(3){transition-delay:.16s}.fgh .rv:nth-child(4){transition-delay:.24s}
+@keyframes fgeGlow{0%,100%{box-shadow:0 0 0 #22d3ee00}50%{box-shadow:0 0 28px #22d3ee33}}
+.fgh .lgw{animation:fgeGlow 5s ease-in-out infinite}
+.rate{font-size:13px;color:#91a0bd;margin-top:10px}
+@media(prefers-reduced-motion:reduce){.fgh .rv{opacity:1;transform:none;transition:none}.fgh .lgw{animation:none}}
+</style>
+<script>
+// ---- Textos editables desde Admin → Configuración ----
+CFG.push(['home_title', 'Inicio: título principal'], ['home_about', 'Inicio: quiénes somos (párrafo)']);
+
+function fgeReveal(){
+  const els = document.querySelectorAll('.fgh .rv');
+  if (!('IntersectionObserver' in window)) { els.forEach(e => e.classList.add('in')); return; }
+  const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { threshold: .12 });
+  els.forEach(e => io.observe(e));
+}
+
+viewHome = async function(){
+  const [ts, pc] = await Promise.all([sb.from('tournaments').select('*').order('date'), sb.from('profiles').select('*', { count: 'exact', head: true })]);
+  const all = ts.data || [], up = all.filter(t => ['open', 'coming_soon', 'in_progress'].includes(t.status)), done = all.filter(t => t.status === 'finished').length;
+  const g = (k, d) => esc(cfg?.[k] || d);
+  const P = [['🏆', 'Torneos', 'Inscripción online, llaves automáticas y premios. Empezamos con Clash Royale y sumamos más juegos móviles y de PC.'], ['📈', 'Ranking y rangos', 'Un ELO que se gana jugando, de Novato a Mega Maestro, con perfil público y colección.'], ['🗓️', 'Temporadas', 'Clasificaciones bimestrales: más monedas ganadas, más ELO y mejor racha. Se actualizan solas.'], ['🌐', 'Comunidad', 'Feed, creadores y eventos como los Domingos FGE para jugar y compartir.']];
+  const S = [['Creá tu cuenta', 'Con tu email o con Google, en un minuto.'], ['Inscribite', 'Elegí un torneo abierto y confirmá tu lugar.'], ['Competí', 'Jugá tus partidas en las llaves del torneo.'], ['Subí de rango', 'Cada resultado suma ELO y te acerca al siguiente rango.']];
+  app.innerHTML = `<div class="fgh">
+  <section class="hero2"><div class="lgw"><img class="lg" src="${LOGO_FULL}" alt="FastGame Esports"></div>
+  <h1>${g('home_title', 'Torneos de juegos móviles y PC.<br>')}<span>Competí. Ganá. Subí de ranking.</span></h1>
+  <p class="sub">${g('home_about', 'FastGame Esports es una comunidad que organiza torneos de juegos móviles y de PC. Cada competencia suma a un ranking ELO, a las temporadas y a tu perfil de jugador.')}</p>
+  <div class="row" style="justify-content:center"><a class="btn" href="#/torneos">Ver torneos →</a><a class="btn alt2" href="#/ranking">Ver ranking</a></div></section>
+  <div class="sec2"><span class="fge-kicker">Qué hacemos</span><h2>Una plataforma competitiva para la comunidad</h2></div>
+  <div class="pil">${P.map(p => `<div class="card rv"><span class="ic">${p[0]}</span><h3>${p[1]}</h3><p>${p[2]}</p></div>`).join('')}</div>
+  <div class="sec2"><span class="fge-kicker">Cómo funciona</span><h2>De la inscripción al podio</h2></div>
+  <div class="steps">${S.map(s => `<div class="card rv"><h3>${s[0]}</h3><p class="mut">${s[1]}</p></div>`).join('')}</div>
+  <div class="sec2"><span class="fge-kicker">Próximas fechas</span><h2>Torneos</h2></div>
+  ${up.length ? `<div class="grid">${up.map(tcard).join('')}</div>` : '<div class="card"><span class="tag">Próximamente</span><h3 style="margin-top:8px">Se viene la próxima fecha</h3><p class="mut">Cuando se publique un torneo lo vas a ver acá.</p></div>'}
+  <div class="stats"><div class="card stat rv"><b>${pc.count || 0}</b><span class="mut">Jugadores</span></div><div class="card stat rv"><b>${done}</b><span class="mut">Torneos jugados</span></div><div class="card stat rv"><b>${up.length}</b><span class="mut">Torneos activos</span></div></div>
+  ${sponsors.length ? `<div class="sec2"><h2>Quiénes nos apoyan</h2></div><div class="grid">${sponsors.map(s => `<div class="card ad" data-id="${s.id}" data-url="${esc(s.link)}" onclick="adClick(this)" style="margin:0">${s.image_url ? `<img src="${esc(s.image_url)}" alt="">` : ''}<div><b>${esc(s.name)}</b><div class="mut">${esc(s.description)}</div></div></div>`).join('')}</div>` : ''}
+  ${cfg?.sponsor_whatsapp_url ? `<div class="card row rv" style="justify-content:space-between;margin-top:22px"><div><h3>¿Querés ser sponsor de FastGame?</h3><p class="mut">Mostrá tu marca en torneos, transmisiones y en toda la comunidad.</p></div><a class="btn" href="${esc(cfg.sponsor_whatsapp_url)}" target="_blank" rel="noopener">Publicitá con nosotros</a></div>` : ''}
+  <span id="fge30HomeStrip" hidden></span></div>`;
+  fgeReveal();
+};
+
+// ---- Plus: US$ 3,99 al dólar oficial del día ----
+let fgeFx = null;
+async function fgeRate(){
+  if (fgeFx && Date.now() - fgeFx.t < 30 * 60000) return fgeFx;
+  try {
+    const r = await fetch('https://dolarapi.com/v1/dolares/oficial', { cache: 'no-store' });
+    const d = await r.json(); if (!(d.venta > 0)) throw 0;
+    fgeFx = { v: d.venta, t: Date.now(), at: d.fechaActualizacion || new Date().toISOString() };
+  } catch (e) { fgeFx = null; }
+  return fgeFx;
+}
+const _vpE1 = viewPlus;
+viewPlus = async function(){
+  const fx = await fgeRate(), USD = 3.99;
+  cfg.plus_price_text = 'US$ 3,99';
+  if (fx) cfg.plus_amount_ars = String(Math.round(USD * fx.v / 10) * 10);
+  await _vpE1();
+  const st = app.querySelector('.stack'); if (!st) return;
+  const hora = fx ? new Date(fx.at).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  st.querySelector('h1')?.insertAdjacentHTML('afterend', `<p class="rate">${fx ? `Precio oficial: <b>US$ 3,99</b> al dólar oficial vendedor de hoy ($${fx.v.toLocaleString('es-AR')}) = <b>$${Number(cfg.plus_amount_ars).toLocaleString('es-AR')} ARS</b>. Cotización actualizada el ${hora}. El monto cambia según el día en que lo pagues.` : `Precio oficial: <b>US$ 3,99</b>. No pudimos obtener la cotización ahora; el monto en pesos que ves es el último cargado por el administrador.`}</p>`);
+};
+</script>
